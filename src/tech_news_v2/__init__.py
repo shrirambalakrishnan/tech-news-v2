@@ -1,14 +1,26 @@
 from dotenv import load_dotenv
 from .hackernews_helpers import filter_hackernews_stories, fetch_top_hackernews_links
 from .classifier_v1 import classify_v1
+from .classifier_v2 import classify_v2
+import asyncio
 
 load_dotenv()
 
-def main() -> None:
-    print("Hello from tech-news-v2!")
+CLASSIFICATION_VERSION="v2"
 
+async def run():
     hackernews_items = fetch_top_hackernews_links()
-    classified_story_ids = classify_v1(hackernews_items)
+    classified_story_ids = []
+
+    match CLASSIFICATION_VERSION:
+        case "v1":
+            print("===== Executing branch - v1 =====")
+            classified_story_ids = classify_v1(hackernews_items)
+        case "v2":
+            print("===== Executing branch - v2 =====")
+            classified_story_ids = await classify_v2(hackernews_items)
+        case _:
+            classified_story_ids = classify_v1(hackernews_items)
 
     filtered_hackernews_items = filter_hackernews_stories(
         hackernews_items,
@@ -17,3 +29,9 @@ def main() -> None:
 
     print("filtered_hackernews_items = ")
     print(filtered_hackernews_items)
+
+
+def main() -> None:
+    print("Hello from tech-news-v2!")
+    asyncio.run(run())
+    
