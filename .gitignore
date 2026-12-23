@@ -6,3 +6,8 @@ __pycache__/
 *.pyc
 .DS_Store
 dist/
+
+src/tech_news_v2/corpus_raw
+src/tech_news_v2/corpus_processed
+
+qdrant_data*/
