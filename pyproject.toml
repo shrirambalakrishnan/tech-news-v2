@@ -7,7 +7,11 @@ authors = [
     { name = "shriramrbk", email = "shriramrbk@gmail.com" }
 ]
 requires-python = ">=3.13"
-dependencies = []
+dependencies = [
+    "langchain-google-genai>=4.6.1",
+    "python-dotenv>=1.2.4",
+    "requests>=2.34.2",
+]
 
 [project.scripts]
 tech-news-v2 = "tech_news_v2:main"
