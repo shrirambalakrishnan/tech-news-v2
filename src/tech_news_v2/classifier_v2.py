@@ -133,6 +133,12 @@ async def classify_v2(hackernews_items):
     res = model.invoke(messages)
     res_text_json = json.loads(res.text)
     print("res_text_json = ", res_text_json)
+
+    print("~~~~~~~~~~~~~ res.usage_metadata ~~~~~~~~~~~~~")
+    print(res.usage_metadata)
+
+    print("~~~~~~~~~~~~~ res.response_metadata ~~~~~~~~~~~~~")
+    print(res.response_metadata)
     
     story_ids_as_string = [str(i) for i in res_text_json]
     print("story_ids_as_string = ", story_ids_as_string)
