@@ -13,7 +13,7 @@ def load_client():
     MEMORY_ENV = {
         "QDRANT_LOCAL_PATH": str(MEMORY), 
         "COLLECTION_NAME": "memory",
-        "QDRANT_SEARCH_LIMIT": "1"
+        "QDRANT_SEARCH_LIMIT": "3"
     }
 
     # shutil.rmtree(MEMORY, ignore_errors=True)
@@ -52,17 +52,26 @@ async def load_profile_to_mem(client):
             })
 
 def get_system_prompt_text():
-    return f"""You are a Hacker News story classifier that selects stories matching a specific reader's technical interests.
+    return """You are a Hacker News story classifier that selects stories matching a specific reader's technical interests.
 
-        You are given a list of top Hacker News stories list. 
-        
-        Your task is to classify a story as relevant if its title indicates it will be relevant to the user.
+        You are given a list of top Hacker News stories list.
 
-        Tool you can make use of - qdrant-find. The qdrant-find tool searches documents the reader read, written and collected: 
-        - READMEs from their repos
-        - Blog posts written
-        - Research papers read
-        - Notes from blog posts read by the user
+        For the purpose of finding stories that will be relevant to the user, you have a tool - "qdrant-find". It 
+        searches documents the reader read, written and collected: READMEs from their repos, their blog posts,
+        research papers read and notes from blog posts read by the user. It matches by meaning. It can not list files
+        or user profile.
+
+        Follow these steps:
+        1. Call qdrant-find exactly once for every story, using the story's title as the query. Never combine titles in one query, and do not skip any story.
+        2. Make all of these calls together in a single turn.
+        3. Do not make any other searches.
+        4. For each story, read the chunks its search returned. The search always returns something, so many chunks will be unrelated. Ignore those.
+        5. Judge every story using only its own chunks:
+            - topic: what the story is about, from its title. If the title does not make this clear, write "unclear".
+            - evidence: the source file and the subject it shares with the story, or "none".
+            - relevant: true only if the topic is clear AND the evidence names the same specific subject. Otherwise false.
+            Sounding technical is not enough. Sharing a broad area such as "software", "performance" or "systems" is not evidence. Reference lists, acknowledgements and licenses
+            are never evidence.
 
         Do NOT classify as relevant:
         - Tech industry news, business, fundraising, or hiring
@@ -71,9 +80,10 @@ def get_system_prompt_text():
         - General-interest or cultural stories, even if tech-adjacent
         - Topics outside the interests evidenced above
 
-        Return ONLY a JSON array of story IDs that are relevant.
-        No explanation, no markdown fences, no wrapping.
-        Example response: [123, 456, 789]
+        Return ONLY a JSON array with one object per story, in this key order. No markdown fences.
+        Example response:
+        [{"id": 123, "topic": "Raft library", "evidence": "raft.txt: consensus", "relevant": true},
+        {"id": 456, "topic": "unclear", "evidence": "none", "relevant": false}]
     """
 
 def get_user_prompt_text(hackernews_items):
@@ -96,7 +106,6 @@ async def classify_v3(hackernews_items):
 
         model = ChatGoogleGenerativeAI(
             model=os.getenv("GEMINI_FLASH_LITE"),
-            # model=os.getenv("GEMINI_FLASH"),
             project=os.getenv("GCP_PROJECT_ID"),
         )
 
@@ -115,9 +124,18 @@ async def classify_v3(hackernews_items):
             ]
         })
 
+    print("~~~~~~~~~~~~~ agent execution tracking data ~~~~~~~~~~~~~")
+    for message in result["messages"]:
+        message.pretty_print()
+
     res = result["messages"][-1]
-    
-    res_text_json = json.loads(res.text)
+
+    print("~~~~~~~~~~~~~ verdicts ~~~~~~~~~~~~~")
+    verdicts = json.loads(res.text)
+    for verdict in verdicts:
+        print(verdict)
+
+    res_text_json = [v["id"] for v in verdicts if v["relevant"]]
     print("res_text_json = ", res_text_json)
 
     print("~~~~~~~~~~~~~ res.usage_metadata ~~~~~~~~~~~~~")
