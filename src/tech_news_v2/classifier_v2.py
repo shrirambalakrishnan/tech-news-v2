@@ -3,6 +3,7 @@ import shutil
 import json
 from pathlib import Path
 from langchain_mcp_adapters.client import MultiServerMCPClient
+from langchain_mcp_adapters.tools import load_mcp_tools
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_google_genai import ChatGoogleGenerativeAI
 from .helpers import uniq
@@ -53,15 +54,18 @@ async def load_profile_to_mem(client):
 async def load_context_from_corpus(client, hackernews_items):
     # hackernews_items = [ hackernews_items[0] ]
     
-    tools = await client.get_tools()
-    memory_find = [tool for tool in tools if tool.name == "qdrant-find"][0]
-    
     excerpts = []
-    for item in hackernews_items:
-        item_excerpts = await memory_find.ainvoke({
-            "query": item["story_title"]
-        })
-        excerpts.append(item_excerpts)
+
+    # Keep one session open for all searches. Tools from client.get_tools() start a new MCP server on every call.
+    async with client.session("memory") as session:
+        tools = await load_mcp_tools(session)
+        memory_find = [tool for tool in tools if tool.name == "qdrant-find"][0]
+
+        for item in hackernews_items:
+            item_excerpts = await memory_find.ainvoke({
+                "query": item["story_title"]
+            })
+            excerpts.append(item_excerpts)
 
     print("----- extracted excerpts -----")
     print(excerpts)
