@@ -2,31 +2,18 @@ import os
 import shutil
 import json
 from pathlib import Path
-from langchain_mcp_adapters.client import MultiServerMCPClient
-from langchain_mcp_adapters.tools import load_mcp_tools
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_google_genai import ChatGoogleGenerativeAI
 from .helpers import uniq
 
+from qdrant_client import QdrantClient, models
+
+COLLECTION_NAME = "memory"
+VECTOR_NAME = "fast-all-minilm-l6-v2"
+EMBEDDING_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
+
 def load_client():
-    MEMORY = Path("qdrant_data").resolve()
-    MEMORY_ENV = {
-        "QDRANT_LOCAL_PATH": str(MEMORY), 
-        "COLLECTION_NAME": "memory",
-        "QDRANT_SEARCH_LIMIT": "1"
-    }
-
-    # shutil.rmtree(MEMORY, ignore_errors=True)
-    
-    parameters = {
-        "transport": "stdio", 
-        "command": "uvx", 
-        "args": ["--python", "3.12.12", "mcp-server-qdrant@0.8.1"], 
-        "env": MEMORY_ENV
-    }
-    client = MultiServerMCPClient({ "memory": parameters})
-
-    return client
+    return QdrantClient(path="qdrant_data")
 
 async def load_profile_to_mem(client):
     tools = await client.get_tools()
@@ -51,34 +38,25 @@ async def load_profile_to_mem(client):
                 "metadata": { "source": file.name }
             })
     
-async def load_context_from_corpus(client, hackernews_items):
-    # hackernews_items = [ hackernews_items[0] ]
-    
+async def load_context_from_corpus(client, hackernews_items):    
     excerpts = []
 
-    # Keep one session open for all searches. Tools from client.get_tools() start a new MCP server on every call.
-    async with client.session("memory") as session:
-        tools = await load_mcp_tools(session)
-        memory_find = [tool for tool in tools if tool.name == "qdrant-find"][0]
+    for item in hackernews_items:
+        print("====== querying chunks for item - ", item)
+        
+        result = client.query_points(
+            collection_name=COLLECTION_NAME,
+            query=models.Document(text=item["story_title"], model=EMBEDDING_MODEL),
+            using=VECTOR_NAME,
+            limit=1,
+        )
 
-        for item in hackernews_items:
-            item_excerpts = await memory_find.ainvoke({
-                "query": item["story_title"]
-            })
-            excerpts.append(item_excerpts)
+        for point in result.points:
+            print(point.model_dump_json(indent=2))
+            print(round(point.score, 3), item["story_title"], "->", point.payload["metadata"]["source"])
+            excerpts.append(point.payload["document"])
 
-    print("----- extracted excerpts -----")
-    print(excerpts)
-
-    excerpt_texts = []
-    for item in excerpts:
-        entries = json.loads( item[0]["text"])
-        excerpt_texts.extend( entries[1:] )
-
-    print("------ excerpt_texts -----")
-    print(excerpt_texts)
-
-    uniq_excerpt_text = uniq(excerpt_texts)
+    uniq_excerpt_text = uniq(excerpts)
     print("------ uniq_excerpt_text -----")
 
     return uniq_excerpt_text
@@ -123,7 +101,8 @@ async def classify_v2(hackernews_items):
     # print("load_profile_to_mem - done.")
 
     excerpts = await load_context_from_corpus(client, hackernews_items)
-    
+    client.close()
+
     messages = [
         {"role": "system", "content": get_system_prompt_text(excerpts)},
         {"role": "user", "content": get_user_prompt_text(hackernews_items)},
