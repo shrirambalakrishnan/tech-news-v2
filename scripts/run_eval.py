@@ -4,8 +4,10 @@ from langfuse import get_client, Evaluation
 from tech_news_v2.classifier_v3 import classify_v3, run_config_v3
 from tech_news_v2.classifier_v2 import classify_v2, run_config_v2
 from tech_news_v2.classifier_v1 import classify_v1
+from tech_news_v2.classifier_v4 import classify_v4, run_config_v4
 
 DATASET_V1_NAME = "hn-golden-v1.json"
+DATASET_V2_NAME = "hn-golden-v2.json"
 
 load_dotenv()
 langfuse = get_client()
@@ -21,6 +23,9 @@ async def classify_task(*, item, **kwargs):
         case "v3":
             print("running eval for classify_v3...")
             return await classify_v3(item.input)
+        case "v4":
+            print("running eval for classify_v4...")
+            return classify_v4(item.input)
         case _:
             print("running eval for default - classify_v1...")
             return classify_v1(item.input)
@@ -83,11 +88,13 @@ def get_run_config():
             return run_config_v2()
         case "v3":
             return run_config_v3()
+        case "v4":
+            return run_config_v4()
         case _:
             return {}
 
 
-dataset = langfuse.get_dataset(DATASET_V1_NAME)
+dataset = langfuse.get_dataset(DATASET_V2_NAME)
 print("items count = ", len(dataset.items))
 print("first batch = ", dataset.items[0].input)
 print("first story = ", dataset.items[0].input[0])
@@ -98,7 +105,7 @@ print("run_config = ", run_config)
 
 result = dataset.run_experiment(
     name=version,
-    description=f"classify_{version} on dataset - {DATASET_V1_NAME}",
+    description=f"classify_{version} on dataset - {DATASET_V2_NAME}",
     task=classify_task,
     evaluators=[score_batch],
     run_evaluators=[score_run],

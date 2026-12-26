@@ -13,3 +13,5 @@ src/tech_news_v2/corpus_processed
 qdrant_data*/
 
 dataset/
+
+src/tech_news_v2/interests_profile*

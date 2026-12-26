@@ -4,6 +4,7 @@ from .hackernews_helpers import filter_hackernews_stories, fetch_top_hackernews_
 from .classifier_v1 import classify_v1
 from .classifier_v2 import classify_v2, run_config_v2
 from .classifier_v3 import classify_v3, run_config_v3
+from .classifier_v4 import classify_v4, run_config_v4
 import asyncio
 
 load_dotenv()
@@ -27,6 +28,10 @@ async def run():
             print("===== Executing branch - v3 =====")
             classified_story_ids = await classify_v3(hackernews_items)
             run_config = run_config_v3()
+        case "v4":
+            print("===== Executing branch - v4 =====")
+            classified_story_ids = classify_v4(hackernews_items)
+            run_config = run_config_v4()
         case _:
             classified_story_ids = classify_v1(hackernews_items)
 
