@@ -1,7 +1,7 @@
 import sys
 from dotenv import load_dotenv
 from langfuse import get_client, Evaluation
-from tech_news_v2.classifier_v3 import classify_v3
+from tech_news_v2.classifier_v3 import classify_v3, run_config_v3
 from tech_news_v2.classifier_v2 import classify_v2, run_config_v2
 from tech_news_v2.classifier_v1 import classify_v1
 
@@ -82,7 +82,7 @@ def get_run_config():
         case "v2":
             return run_config_v2()
         case "v3":
-            return {}
+            return run_config_v3()
         case _:
             return {}
 

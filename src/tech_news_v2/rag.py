@@ -3,12 +3,16 @@ from qdrant_client import models
 from pathlib import Path
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_google_genai import GoogleGenerativeAIEmbeddings
+from qdrant_client import QdrantClient
 
 COLLECTION_NAME = "memory_v2" # embeddings based on Gemini model
 EMBEDDING_MODEL = "gemini-embedding-001"
 VECTOR_SIZE = 3072
 CHUNK_SIZE=500
 CHUNK_OVERLAP=100
+
+def load_client():
+    return QdrantClient(path="qdrant_data")
 
 def load_embedder():
     return GoogleGenerativeAIEmbeddings(

@@ -2,10 +2,8 @@ from dotenv import load_dotenv
 import os
 import json
 from langchain_google_genai import ChatGoogleGenerativeAI
-from qdrant_client import QdrantClient
-
 from .helpers import uniq
-from .rag import load_profile_to_mem, load_embedder, CHUNK_SIZE, CHUNK_OVERLAP
+from .rag import load_profile_to_mem, load_embedder, load_client, CHUNK_SIZE, CHUNK_OVERLAP
 
 load_dotenv()
 
@@ -14,9 +12,6 @@ EMBEDDING_MODEL = "gemini-embedding-001"
 VECTOR_SIZE = 3072
 SEARCH_LIMIT=1
 CLASSIFICATION_MODEL=os.getenv("GEMINI_FLASH_LITE")
-
-def load_client():
-    return QdrantClient(path="qdrant_data")
 
 async def load_context_from_corpus(client, hackernews_items):    
     excerpts = []
