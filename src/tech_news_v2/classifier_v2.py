@@ -1,53 +1,29 @@
 import os
-import shutil
 import json
-from pathlib import Path
-from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_google_genai import ChatGoogleGenerativeAI
+from qdrant_client import QdrantClient
+
 from .helpers import uniq
+from .rag import load_profile_to_mem, load_embedder
 
-from qdrant_client import QdrantClient, models
-
-COLLECTION_NAME = "memory"
-VECTOR_NAME = "fast-all-minilm-l6-v2"
-EMBEDDING_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
+COLLECTION_NAME = "memory_v2" # embeddings based on Gemini model
+EMBEDDING_MODEL = "gemini-embedding-001"
+VECTOR_SIZE = 3072
 
 def load_client():
     return QdrantClient(path="qdrant_data")
 
-async def load_profile_to_mem(client):
-    tools = await client.get_tools()
-    memory_store = [tool for tool in tools if tool.name == "qdrant-store"][0]
-    print("memory_store = ", memory_store)
-
-    corpus_path = Path(__file__).parent / "corpus_processed"
-    print("corpus_path = ", corpus_path)
-    splitter = RecursiveCharacterTextSplitter(chunk_size=1000,chunk_overlap=150)
-
-    for file in corpus_path.glob("*"):
-        print("----- loading file - ", file.name)
-        
-        chunks = splitter.split_text(file.read_text())
-        print("chunks count = ", len(chunks))
-
-        for chunk in chunks:
-            print("processing chunk...")
-            
-            await memory_store.ainvoke({
-                "information": f"Source: {file.name}\n\n{chunk}",
-                "metadata": { "source": file.name }
-            })
-    
 async def load_context_from_corpus(client, hackernews_items):    
     excerpts = []
+
+    embedder = load_embedder()
 
     for item in hackernews_items:
         print("====== querying chunks for item - ", item)
         
         result = client.query_points(
             collection_name=COLLECTION_NAME,
-            query=models.Document(text=item["story_title"], model=EMBEDDING_MODEL),
-            using=VECTOR_NAME,
+            query=embedder.embed_query(text=item["story_title"]),
             limit=1,
         )
 
@@ -97,8 +73,9 @@ async def classify_v2(hackernews_items):
     client = load_client()
     print("load client - done.")
     
-    # await load_profile_to_mem(client)
-    # print("load_profile_to_mem - done.")
+    load_profile_to_mem(client)
+    print("load_profile_to_mem - done.")
+    # client.close()
 
     excerpts = await load_context_from_corpus(client, hackernews_items)
     client.close()
