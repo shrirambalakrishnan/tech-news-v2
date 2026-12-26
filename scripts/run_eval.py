@@ -4,6 +4,7 @@ from langfuse import get_client, Evaluation
 from tech_news_v2.classifier_v3 import classify_v3, run_config_v3
 from tech_news_v2.classifier_v2 import classify_v2, run_config_v2
 from tech_news_v2.classifier_v1 import classify_v1
+from tech_news_v2.classifier_v4 import classify_v4, run_config_v4
 
 DATASET_V1_NAME = "hn-golden-v1.json"
 
@@ -21,6 +22,9 @@ async def classify_task(*, item, **kwargs):
         case "v3":
             print("running eval for classify_v3...")
             return await classify_v3(item.input)
+        case "v4":
+            print("running eval for classify_v4...")
+            return await classify_v4(item.input)
         case _:
             print("running eval for default - classify_v1...")
             return classify_v1(item.input)
@@ -83,6 +87,8 @@ def get_run_config():
             return run_config_v2()
         case "v3":
             return run_config_v3()
+        case "v4":
+            return run_config_v4()
         case _:
             return {}
 
