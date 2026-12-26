@@ -3,16 +3,17 @@ from dotenv import load_dotenv
 from langfuse import get_client
 from pathlib import Path
 
-DATASET_PATH = Path(__file__).parent.parent / "dataset" / "hn-responses-labelled.json"
-DATASET_V1_NAME = "hn-golden-v1.json"
+DATASET_V2_PATH = Path(__file__).parent.parent / "dataset" / "hn-responses-labelled-v2.json"
+DATASET_V2_NAME = "hn-golden-v2.json"
+DATASET_V2_ITEM_ID_PREFIX="hn-golden-v2-batch"
 
 load_dotenv()
 print(get_client().auth_check())
 
 langfuse = get_client()
-all_stories = json.load(open(DATASET_PATH))
+all_stories = json.load(open(DATASET_V2_PATH))
 
-langfuse.create_dataset(name=DATASET_V1_NAME)
+langfuse.create_dataset(name=DATASET_V2_NAME)
 
 all_batches = []
 
@@ -42,13 +43,13 @@ for batch in all_batches:
     expected_outputs[str(item["story_id"])] = bool(item["label"])
   
   dataset_item = {
-    "id": f"hn-golden-v1-batch-{batch_iter}",
+    "id": f"{DATASET_V2_ITEM_ID_PREFIX}-{batch_iter}",
     "input": inputs,
     "expected_output": expected_outputs
   }
   
   langfuse.create_dataset_item(
-    dataset_name=DATASET_V1_NAME,
+    dataset_name=DATASET_V2_NAME,
     id=dataset_item["id"],
     input=dataset_item["input"],
     expected_output=dataset_item["expected_output"],
