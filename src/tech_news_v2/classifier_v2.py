@@ -1,84 +1,38 @@
+from dotenv import load_dotenv
 import os
-import shutil
 import json
-from pathlib import Path
-from langchain_mcp_adapters.client import MultiServerMCPClient
-from langchain_mcp_adapters.tools import load_mcp_tools
-from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_google_genai import ChatGoogleGenerativeAI
 from .helpers import uniq
+from .rag import load_profile_to_mem, load_embedder, load_client, CHUNK_SIZE, CHUNK_OVERLAP
 
-def load_client():
-    MEMORY = Path("qdrant_data").resolve()
-    MEMORY_ENV = {
-        "QDRANT_LOCAL_PATH": str(MEMORY), 
-        "COLLECTION_NAME": "memory",
-        "QDRANT_SEARCH_LIMIT": "1"
-    }
+load_dotenv()
 
-    # shutil.rmtree(MEMORY, ignore_errors=True)
-    
-    parameters = {
-        "transport": "stdio", 
-        "command": "uvx", 
-        "args": ["--python", "3.12.12", "mcp-server-qdrant@0.8.1"], 
-        "env": MEMORY_ENV
-    }
-    client = MultiServerMCPClient({ "memory": parameters})
+COLLECTION_NAME = "memory_v2" # embeddings based on Gemini model
+EMBEDDING_MODEL = "gemini-embedding-001"
+VECTOR_SIZE = 3072
+SEARCH_LIMIT=1
+CLASSIFICATION_MODEL=os.getenv("GEMINI_FLASH_LITE")
 
-    return client
-
-async def load_profile_to_mem(client):
-    tools = await client.get_tools()
-    memory_store = [tool for tool in tools if tool.name == "qdrant-store"][0]
-    print("memory_store = ", memory_store)
-
-    corpus_path = Path(__file__).parent / "corpus_processed"
-    print("corpus_path = ", corpus_path)
-    splitter = RecursiveCharacterTextSplitter(chunk_size=1000,chunk_overlap=150)
-
-    for file in corpus_path.glob("*"):
-        print("----- loading file - ", file.name)
-        
-        chunks = splitter.split_text(file.read_text())
-        print("chunks count = ", len(chunks))
-
-        for chunk in chunks:
-            print("processing chunk...")
-            
-            await memory_store.ainvoke({
-                "information": f"Source: {file.name}\n\n{chunk}",
-                "metadata": { "source": file.name }
-            })
-    
-async def load_context_from_corpus(client, hackernews_items):
-    # hackernews_items = [ hackernews_items[0] ]
-    
+async def load_context_from_corpus(client, hackernews_items):    
     excerpts = []
 
-    # Keep one session open for all searches. Tools from client.get_tools() start a new MCP server on every call.
-    async with client.session("memory") as session:
-        tools = await load_mcp_tools(session)
-        memory_find = [tool for tool in tools if tool.name == "qdrant-find"][0]
+    embedder = load_embedder()
 
-        for item in hackernews_items:
-            item_excerpts = await memory_find.ainvoke({
-                "query": item["story_title"]
-            })
-            excerpts.append(item_excerpts)
+    for item in hackernews_items:
+        print("====== querying chunks for item - ", item)
+        
+        result = client.query_points(
+            collection_name=COLLECTION_NAME,
+            query=embedder.embed_query(text=item["story_title"]),
+            limit=SEARCH_LIMIT,
+        )
 
-    print("----- extracted excerpts -----")
-    print(excerpts)
+        for point in result.points:
+            print(point.model_dump_json(indent=2))
+            print(round(point.score, 3), item["story_title"], "->", point.payload["metadata"]["source"])
+            excerpts.append(point.payload["document"])
 
-    excerpt_texts = []
-    for item in excerpts:
-        entries = json.loads( item[0]["text"])
-        excerpt_texts.extend( entries[1:] )
-
-    print("------ excerpt_texts -----")
-    print(excerpt_texts)
-
-    uniq_excerpt_text = uniq(excerpt_texts)
+    uniq_excerpt_text = uniq(excerpts)
     print("------ uniq_excerpt_text -----")
 
     return uniq_excerpt_text
@@ -119,18 +73,19 @@ async def classify_v2(hackernews_items):
     client = load_client()
     print("load client - done.")
     
-    # await load_profile_to_mem(client)
-    # print("load_profile_to_mem - done.")
+    load_profile_to_mem(client)
+    print("load_profile_to_mem - done.")
 
     excerpts = await load_context_from_corpus(client, hackernews_items)
-    
+    client.close()
+
     messages = [
         {"role": "system", "content": get_system_prompt_text(excerpts)},
         {"role": "user", "content": get_user_prompt_text(hackernews_items)},
     ]
 
     model = ChatGoogleGenerativeAI(
-        model=os.getenv("GEMINI_FLASH_LITE"),
+        model=CLASSIFICATION_MODEL,
         project=os.getenv("GCP_PROJECT_ID"),
     )
 
@@ -148,3 +103,14 @@ async def classify_v2(hackernews_items):
     print("story_ids_as_string = ", story_ids_as_string)
     
     return story_ids_as_string
+
+def run_config_v2():
+    return {
+        "classifier_version": "v2",
+        "embedding_model": EMBEDDING_MODEL,
+        "vector_size": VECTOR_SIZE,
+        "chunk_size": CHUNK_SIZE,
+        "chunk_overlap": CHUNK_OVERLAP,
+        "search_limit": SEARCH_LIMIT,
+        "classification_model": CLASSIFICATION_MODEL,
+    }

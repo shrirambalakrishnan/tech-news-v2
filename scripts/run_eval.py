@@ -1,8 +1,8 @@
 import sys
 from dotenv import load_dotenv
 from langfuse import get_client, Evaluation
-from tech_news_v2.classifier_v3 import classify_v3
-from tech_news_v2.classifier_v2 import classify_v2
+from tech_news_v2.classifier_v3 import classify_v3, run_config_v3
+from tech_news_v2.classifier_v2 import classify_v2, run_config_v2
 from tech_news_v2.classifier_v1 import classify_v1
 
 DATASET_V1_NAME = "hn-golden-v1.json"
@@ -75,12 +75,26 @@ def score_run(*, item_results):
         Evaluation(name="batches_scored", value=len(item_results)),
     ]
 
+def get_run_config():
+    match version:
+        case "v1":
+            return {}
+        case "v2":
+            return run_config_v2()
+        case "v3":
+            return run_config_v3()
+        case _:
+            return {}
+
+
 dataset = langfuse.get_dataset(DATASET_V1_NAME)
 print("items count = ", len(dataset.items))
 print("first batch = ", dataset.items[0].input)
 print("first story = ", dataset.items[0].input[0])
 
 version = sys.argv[1]
+run_config = get_run_config()
+print("run_config = ", run_config)
 
 result = dataset.run_experiment(
     name=version,
@@ -89,6 +103,7 @@ result = dataset.run_experiment(
     evaluators=[score_batch],
     run_evaluators=[score_run],
     max_concurrency=1,
+    metadata=run_config,
 )
 print("====== result =====")
 print(result.format())

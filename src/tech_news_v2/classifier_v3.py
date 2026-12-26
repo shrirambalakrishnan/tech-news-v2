@@ -1,55 +1,18 @@
+from dotenv import load_dotenv
 import os
 import shutil
 import json
-from pathlib import Path
-from langchain_mcp_adapters.client import MultiServerMCPClient
-from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain.agents import create_agent
 from langchain_mcp_adapters.tools import load_mcp_tools
+from langchain.tools import tool
 
-def load_client():
-    MEMORY = Path("qdrant_data").resolve()
-    MEMORY_ENV = {
-        "QDRANT_LOCAL_PATH": str(MEMORY), 
-        "COLLECTION_NAME": "memory",
-        "QDRANT_SEARCH_LIMIT": "3"
-    }
+from .rag import EMBEDDING_MODEL, VECTOR_SIZE, CHUNK_SIZE, CHUNK_OVERLAP, load_embedder, load_profile_to_mem, load_client
 
-    # shutil.rmtree(MEMORY, ignore_errors=True)
-    
-    parameters = {
-        "transport": "stdio", 
-        "command": "uvx", 
-        "args": ["--python", "3.12.12", "mcp-server-qdrant@0.8.1"], 
-        "env": MEMORY_ENV
-    }
-    client = MultiServerMCPClient({ "memory": parameters})
-
-    return client
-
-async def load_profile_to_mem(client):
-    tools = await client.get_tools()
-    memory_store = [tool for tool in tools if tool.name == "qdrant-store"][0]
-    print("memory_store = ", memory_store)
-
-    corpus_path = Path(__file__).parent / "corpus_processed"
-    print("corpus_path = ", corpus_path)
-    splitter = RecursiveCharacterTextSplitter(chunk_size=1000,chunk_overlap=150)
-
-    for file in corpus_path.glob("*"):
-        print("----- loading file - ", file.name)
-        
-        chunks = splitter.split_text(file.read_text())
-        print("chunks count = ", len(chunks))
-
-        for chunk in chunks:
-            print("processing chunk...")
-            
-            await memory_store.ainvoke({
-                "information": f"Source: {file.name}\n\n{chunk}",
-                "metadata": { "source": file.name }
-            })
+load_dotenv()
+SEARCH_LIMIT=3
+CLASSIFICATION_MODEL=os.getenv("GEMINI_FLASH_LITE")
+COLLECTION_NAME="memory_v2" # embeddings based on Gemini model
 
 def get_system_prompt_text():
     return """You are a Hacker News story classifier that selects stories matching a specific reader's technical interests.
@@ -96,25 +59,23 @@ def get_user_prompt_text(hackernews_items):
 async def classify_v3(hackernews_items):
     client = load_client()
     print("load client - done.")
-    
-    # await load_profile_to_mem(client)
-    # print("load_profile_to_mem - done.")
 
-    async with client.session("memory") as session:
-        tools = await load_mcp_tools(session)
-        memory_find = [tool for tool in tools if tool.name == "qdrant-find"][0]
+    try:
+        load_profile_to_mem(client)
+        print("load_profile_to_mem - done.")
 
         model = ChatGoogleGenerativeAI(
-            model=os.getenv("GEMINI_FLASH_LITE"),
+            model=CLASSIFICATION_MODEL,
             project=os.getenv("GCP_PROJECT_ID"),
         )
 
+        find_tool = create_find_tool(client)
         agent = create_agent(
             model=model,
-            tools=[memory_find],
+            tools=[find_tool],
             system_prompt=get_system_prompt_text()
         )
-        
+
         result = await agent.ainvoke({
             "messages": [
                 {
@@ -123,6 +84,8 @@ async def classify_v3(hackernews_items):
                 }
             ]
         })
+    finally:
+        client.close()
 
     print("~~~~~~~~~~~~~ agent execution tracking data ~~~~~~~~~~~~~")
     for message in result["messages"]:
@@ -148,3 +111,37 @@ async def classify_v3(hackernews_items):
     print("story_ids_as_string = ", story_ids_as_string)
     
     return story_ids_as_string
+
+def run_config_v3():
+    return {
+        "classifier_version": "v3",
+        "embedding_model": EMBEDDING_MODEL,
+        "vector_size": VECTOR_SIZE,
+        "chunk_size": CHUNK_SIZE,
+        "chunk_overlap": CHUNK_OVERLAP,
+        "search_limit": SEARCH_LIMIT,
+        "classification_model": CLASSIFICATION_MODEL,
+    }
+
+
+def create_find_tool(client):
+    embedder = load_embedder()
+
+    @tool("qdrant-find")
+    def find_in_memory(query):
+        """Search the reader's documents by meaning. Returns the closest chunks."""
+        query_vector = embedder.embed_query(text=query)
+
+        result = client.query_points(
+            query=query_vector,
+            collection_name=COLLECTION_NAME,
+            limit=SEARCH_LIMIT,
+        )
+
+        text = "Results for: " + query + "\n\n"
+        for point in result.points:
+            text += "------ Chunk -----\n" + point.payload["document"] + "\n\n"
+
+        return text
+
+    return find_in_memory
