@@ -20,6 +20,10 @@ def load_embedder():
 def load_profile_to_mem(client):
     print("===== loading profile info to memory...")
 
+    if client.collection_exists(COLLECTION_NAME):
+        print("collection already exists. Skipping reload to memory!!!")
+        return
+
     corpus_path = Path(__file__).parent / "corpus_processed"
     print("corpus_path = ", corpus_path)
     splitter = RecursiveCharacterTextSplitter(chunk_size=CHUNK_SIZE,chunk_overlap=CHUNK_OVERLAP)

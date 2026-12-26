@@ -1,14 +1,19 @@
+from dotenv import load_dotenv
 import os
 import json
 from langchain_google_genai import ChatGoogleGenerativeAI
 from qdrant_client import QdrantClient
 
 from .helpers import uniq
-from .rag import load_profile_to_mem, load_embedder
+from .rag import load_profile_to_mem, load_embedder, CHUNK_SIZE, CHUNK_OVERLAP
+
+load_dotenv()
 
 COLLECTION_NAME = "memory_v2" # embeddings based on Gemini model
 EMBEDDING_MODEL = "gemini-embedding-001"
 VECTOR_SIZE = 3072
+SEARCH_LIMIT=1
+CLASSIFICATION_MODEL=os.getenv("GEMINI_FLASH_LITE")
 
 def load_client():
     return QdrantClient(path="qdrant_data")
@@ -24,7 +29,7 @@ async def load_context_from_corpus(client, hackernews_items):
         result = client.query_points(
             collection_name=COLLECTION_NAME,
             query=embedder.embed_query(text=item["story_title"]),
-            limit=1,
+            limit=SEARCH_LIMIT,
         )
 
         for point in result.points:
@@ -75,7 +80,6 @@ async def classify_v2(hackernews_items):
     
     load_profile_to_mem(client)
     print("load_profile_to_mem - done.")
-    # client.close()
 
     excerpts = await load_context_from_corpus(client, hackernews_items)
     client.close()
@@ -86,7 +90,7 @@ async def classify_v2(hackernews_items):
     ]
 
     model = ChatGoogleGenerativeAI(
-        model=os.getenv("GEMINI_FLASH_LITE"),
+        model=CLASSIFICATION_MODEL,
         project=os.getenv("GCP_PROJECT_ID"),
     )
 
@@ -104,3 +108,14 @@ async def classify_v2(hackernews_items):
     print("story_ids_as_string = ", story_ids_as_string)
     
     return story_ids_as_string
+
+def run_config_v2():
+    return {
+        "classifier_version": "v2",
+        "embedding_model": EMBEDDING_MODEL,
+        "vector_size": VECTOR_SIZE,
+        "chunk_size": CHUNK_SIZE,
+        "chunk_overlap": CHUNK_OVERLAP,
+        "search_limit": SEARCH_LIMIT,
+        "classification_model": CLASSIFICATION_MODEL,
+    }
