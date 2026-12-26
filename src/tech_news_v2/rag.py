@@ -7,8 +7,8 @@ from langchain_google_genai import GoogleGenerativeAIEmbeddings
 COLLECTION_NAME = "memory_v2" # embeddings based on Gemini model
 EMBEDDING_MODEL = "gemini-embedding-001"
 VECTOR_SIZE = 3072
-CHUNK_SIZE=1000
-CHUNK_OVERLAP=150
+CHUNK_SIZE=500
+CHUNK_OVERLAP=100
 
 def load_embedder():
     return GoogleGenerativeAIEmbeddings(
